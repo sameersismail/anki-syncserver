@@ -1,0 +1,12 @@
+# Terraform state
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Local secrets
+terraform.tfvars
+*.auto.tfvars
+secrets.auto.tfvars.json
+
+# age encrypted secrets (keep the .age file tracked if you want)
+# secrets.auto.tfvars.json.age

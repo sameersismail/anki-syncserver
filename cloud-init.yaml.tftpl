@@ -1,0 +1,47 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+
+write_files:
+  - path: /etc/anki-sync.env
+    permissions: "0600"
+    content: |
+      SYNC_USER1=${sync_user}:${sync_pass}
+
+  - path: /etc/systemd/system/anki-sync.service
+    content: |
+      [Unit]
+      Description=Anki Sync Server
+      After=network.target tailscaled.service
+
+      [Service]
+      Type=simple
+      EnvironmentFile=/etc/anki-sync.env
+      ExecStart=/bin/sh -c 'exec /opt/anki-sync/venv/bin/python3 -m anki.syncserver > /var/log/anki-sync.log 2>&1'
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Tailscale
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - tailscale up --authkey ${tailscale_authkey} --hostname ${tailscale_hostname} --ssh
+  - tailscale status --self --json > /var/log/tailscale-self.json
+
+  # Firewall
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow in on tailscale0
+  - ufw allow in 41641/udp
+  - ufw --force enable
+
+  # Anki Sync Server
+  - apt-get install -y python3-venv
+  - python3 -m venv /opt/anki-sync/venv
+  - /opt/anki-sync/venv/bin/pip install anki
+  - echo "SYNC_HOST=$(tailscale ip -4)" >> /etc/anki-sync.env
+  - systemctl daemon-reload
+  - systemctl enable anki-sync
+  - systemctl start anki-sync
